@@ -19,6 +19,9 @@ BarWidget {
   // What this machine has, in MiB, from the helper: the floors' ceilings.
   property real ramTotalMb: 0
   property real vramTotalMb: 0
+  // Whole-machine use, in bytes, for the section headers.
+  property real ramUsed: 0
+  property real vramUsed: 0
   function maxMb(name) {
     var total = name === "vramMinMb" && vramTotalMb > 0 ? vramTotalMb : ramTotalMb
     return total > 0 ? total : 1024 * 1024 * 1024
@@ -83,6 +86,8 @@ BarWidget {
     gpu = data.gpu === true
     if (Number(data.ramTotal) > 0) ramTotalMb = Number(data.ramTotal) / (1024 * 1024)
     if (Number(data.vramTotal) > 0) vramTotalMb = Number(data.vramTotal) / (1024 * 1024)
+    ramUsed = Number(data.ramUsed) || 0
+    vramUsed = Number(data.vramUsed) || 0
     if (reorderNext) {
       ramOrder = data.ram.filter(function(k) { return !!data.apps[k] })
       vramOrder = data.vram.filter(function(k) { return !!data.apps[k] })
@@ -168,6 +173,17 @@ BarWidget {
     return strings.t("mb").arg(Commons.I18n.formatNumber(Math.round(mb), 0))
   }
 
+  // "12.4 / 31 GB": both in the total's unit; empty when the total is unknown.
+  function usage(used, total) {
+    if (!(total > 0)) return ""
+    var unit = total >= Math.pow(1024, 4) ? "tb" : total >= Math.pow(1024, 3) ? "gb" : "mb"
+    var div = unit === "tb" ? Math.pow(1024, 4) : unit === "gb" ? Math.pow(1024, 3) : Math.pow(1024, 2)
+    var t = total / div
+    var td = t >= 10 || unit === "mb" ? 0 : 1
+    var ud = unit === "mb" ? 0 : 1
+    return strings.t(unit).arg(Commons.I18n.formatNumber(used / div, ud) + " / " + Commons.I18n.formatNumber(t, td))
+  }
+
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   Process {
@@ -228,14 +244,29 @@ BarWidget {
     property string field: "ram"
     property var order: []
     property string emptyText: ""
+    property string usage: ""
     width: parent ? parent.width : 0
     spacing: Style.space(2)
 
-    Label {
-      text: section.title
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      opacity: 0.6
+    Item {
+      width: parent.width
+      height: titleLabel.implicitHeight
+
+      Label {
+        id: titleLabel
+        text: section.title
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        opacity: 0.6
+      }
+
+      Label {
+        anchors.right: parent.right
+        anchors.verticalCenter: titleLabel.verticalCenter
+        text: section.usage
+        font.pixelSize: Style.font.caption
+        opacity: 0.45
+      }
     }
 
     Label {
@@ -539,6 +570,7 @@ BarWidget {
             visible: root.loaded && root.ramMinMb > 0
             title: strings.t("ram")
             field: "ram"
+            usage: root.usage(root.ramUsed, root.ramTotalMb * 1024 * 1024)
             order: root.ramOrder
             emptyText: strings.t("none").arg(root.amount(root.ramMinMb * 1024 * 1024))
           }
@@ -549,6 +581,7 @@ BarWidget {
             visible: root.loaded && root.vramMinMb > 0 && root.gpu
             title: strings.t("vram")
             field: "vram"
+            usage: root.usage(root.vramUsed, root.vramTotalMb * 1024 * 1024)
             order: root.vramOrder
             emptyText: strings.t("none").arg(root.amount(root.vramMinMb * 1024 * 1024))
           }

@@ -271,7 +271,7 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(out["apps"][out["ram"][0]]["nproc"], 2000)
 
     def test_totals(self):
-        (self.fp.root / "meminfo").write_text("MemTotal:       32668940 kB\nMemFree: 1 kB\n")
+        (self.fp.root / "meminfo").write_text("MemTotal:       32668940 kB\nMemFree: 1 kB\nMemAvailable:   20000000 kB\n")
         drm = self.fp.root / "drm"
         for card, dev, vram in (("card0", "igpu", 536870912), ("card1", "dgpu", 25753026560),
                                 ("renderD129", "dgpu", 25753026560), ("card2", "nogpu", None)):
@@ -279,16 +279,21 @@ class ScanTests(unittest.TestCase):
             d.mkdir(parents=True, exist_ok=True)
             if vram is not None:
                 (d / "mem_info_vram_total").write_text(f"{vram}\n")
+                (d / "mem_info_vram_used").write_text(f"{vram // 4}\n")
             (drm / card).mkdir(parents=True)
             os.symlink(d, drm / card / "device")
         out = self.fp.scan()
         self.assertEqual(out["ramTotal"], 32668940 * 1024)
         self.assertEqual(out["vramTotal"], 536870912 + 25753026560)
+        self.assertEqual(out["ramUsed"], (32668940 - 20000000) * 1024)
+        self.assertEqual(out["vramUsed"], (536870912 + 25753026560) // 4)
 
     def test_totals_unknown(self):
         out = self.fp.scan()
         self.assertEqual(out["ramTotal"], 0)
         self.assertEqual(out["vramTotal"], 0)
+        self.assertEqual(out["ramUsed"], 0)
+        self.assertEqual(out["vramUsed"], 0)
 
     def test_key_includes_start_time(self):
         start = self.fp.add(9200, 900, "brave", "/opt/brave/brave", pss_mb=500, start=424242)

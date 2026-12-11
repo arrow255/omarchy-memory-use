@@ -4,6 +4,7 @@ An [Omarchy](https://omarchy.org) bar widget: the programs holding the most RAM 
 
 ![Memory Use](preview.png)
 
+- Used and total RAM and GPU memory beside each list.
 - One row per program, its child processes added together.
 - Rows keep their order while open; **Refresh** re-sorts.
 - **Close** asks the program to quit. **Kill** stops it at once.

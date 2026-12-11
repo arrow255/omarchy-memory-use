@@ -271,17 +271,28 @@ def scan(root="/proc", uid=None, threshold=THRESHOLD, limit=LIMIT, vram_threshol
         return [a["key"] for a in big[:limit]]
 
     return {"gpu": gpu, "apps": apps, "ram": top("ram"), "vram": top("vram"),
-            "ramTotal": ram_total(root), "vramTotal": vram_total(drm_root)}
+            "ramTotal": ram_total(root), "vramTotal": vram_total(drm_root),
+            "ramUsed": ram_used(root), "vramUsed": vram_total(drm_root, "mem_info_vram_used")}
+
+
+def _meminfo(root, key):
+    for line in (_read(f"{root}/meminfo") or "").splitlines():
+        if line.startswith(key + ":"):
+            return parse_size(" ".join(line.split()[1:]))
+    return None
 
 
 def ram_total(root):
-    for line in (_read(f"{root}/meminfo") or "").splitlines():
-        if line.startswith("MemTotal:"):
-            return parse_size(" ".join(line.split()[1:])) or 0
-    return 0
+    return _meminfo(root, "MemTotal") or 0
 
 
-def vram_total(drm_root):
+def ram_used(root):
+    """In use the way the desktop counts it: what isn't available to start something new."""
+    total, available = _meminfo(root, "MemTotal"), _meminfo(root, "MemAvailable")
+    return max(0, total - available) if total and available is not None else 0
+
+
+def vram_total(drm_root, name="mem_info_vram_total"):
     """All dedicated GPU memory, each device once (a card and its render node share one)."""
     seen, total = set(), 0
     try:
@@ -296,7 +307,7 @@ def vram_total(drm_root):
             continue
         if real in seen:
             continue
-        text = _read(f"{device}/mem_info_vram_total")
+        text = _read(f"{device}/{name}")
         if text and text.strip().isdigit():
             seen.add(real)
             total += int(text.strip())
