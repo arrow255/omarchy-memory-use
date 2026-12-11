@@ -20,7 +20,6 @@
   "killSure": "Kill?",
   "confirmClose": "Ask before Close",
   "confirmKill": "Ask before Kill",
-  "ramFloor": "RAM, at least",
-  "vramFloor": "GPU, at least",
-  "tb": "%1 TB"
+  "tb": "%1 TB",
+  "showIf": "Show if"
 }

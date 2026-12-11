@@ -441,9 +441,9 @@ BarWidget {
       id: floorValue
       anchors.right: plus.left
       anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(80)
+      width: Style.space(96)
       horizontalAlignment: Text.AlignHCenter
-      text: root.floorText(floorRow.value)
+      text: "≥ " + root.floorText(floorRow.value)
       font.features: { "tnum": 1 }
     }
 
@@ -572,14 +572,24 @@ BarWidget {
             onToggled: root.save("confirmKill", !root.confirmKill)
           }
 
+          // "Show if": a quiet lead-in like the lists' RAM and GPU headers.
+          Item { width: 1; height: Style.space(4) }
+
+          Label {
+            text: strings.t("showIf")
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            opacity: 0.6
+          }
+
           FloorRow {
-            label: strings.t("ramFloor")
+            label: strings.t("ram")
             key: "ramMinMb"
             value: root.ramMinMb
           }
 
           FloorRow {
-            label: strings.t("vramFloor")
+            label: strings.t("vram")
             key: "vramMinMb"
             value: root.vramMinMb
           }

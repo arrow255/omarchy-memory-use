@@ -20,7 +20,6 @@
   "killSure": "Tapa?",
   "confirmClose": "Kysy ennen sulkemista",
   "confirmKill": "Kysy ennen tappamista",
-  "ramFloor": "RAM, vähintään",
-  "vramFloor": "GPU, vähintään",
-  "tb": "%1 Tt"
+  "tb": "%1 Tt",
+  "showIf": "Listaa jos"
 }
