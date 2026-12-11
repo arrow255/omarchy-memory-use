@@ -9,7 +9,7 @@ chip in the bar, see what's holding it, and close it.
 ![Memory Use](preview.png)
 
 - One row per **program**: Brave, Claude, Steam, a game or a local model, its child processes added together.
-- Two lists: **RAM** the program holds itself (anonymous and shared memory as PSS, so nothing is counted twice; mapped files the kernel can drop and re-read are left out) and **GPU memory** (VRAM, from the kernel's DRM fdinfo, so AMD, Intel and NVIDIA all work).
+- Two lists: **RAM** the program holds itself (anonymous and shared memory as PSS, so nothing is counted twice; mapped files the kernel can drop and re-read are left out) and **GPU** (the VRAM each program holds, from the kernel's DRM fdinfo, so AMD, Intel and NVIDIA all work).
 - Only the big ones: 300 MB and up by default, at most 8 rows per list.
 - **Rows never jump.** The order is frozen when the card opens; numbers update in place every 2 s, a closed program dims where it was, and **Refresh** re-sorts.
 - **Close** closes the program's windows and asks it to quit (SIGTERM). **Kill** stops it at once (SIGKILL).
