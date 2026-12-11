@@ -1,4 +1,4 @@
-# Memory Hogs
+# Memory Use
 
 A minimal [Omarchy](https://omarchy.org) bar widget: the programs holding the most
 RAM and GPU memory, each with **Close** and **Kill**. Nothing else.
@@ -6,7 +6,7 @@ RAM and GPU memory, each with **Close** and **Kill**. Nothing else.
 When a local model, a game or a big build won't start for lack of memory, click the
 chip in the bar, see what's holding it, and close it.
 
-![Memory Hogs](preview.png)
+![Memory Use](preview.png)
 
 - One row per **program**: Brave, Claude, Steam, a game or a local model, its child processes added together.
 - Two lists: **RAM** (PSS, so shared pages aren't counted twice) and **GPU memory** (VRAM, from the kernel's DRM fdinfo, so AMD, Intel and NVIDIA all work).

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "santeri.memhogs",
-  "name": "Memory Hogs",
+  "name": "Memory Use",
   "version": "0.1.0",
   "author": "arrow255",
   "license": "MIT",
@@ -14,7 +14,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Memory Hogs",
+    "displayName": "Memory Use",
     "description": "The biggest programs by RAM and GPU memory, closable with a click",
     "category": "System",
     "allowMultiple": false,

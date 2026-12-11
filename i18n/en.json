@@ -1,6 +1,6 @@
 {
-  "tooltip": "Memory hogs",
-  "title": "Memory hogs",
+  "tooltip": "Memory use",
+  "title": "Memory use",
   "refresh": "Refresh and re-sort",
   "ram": "RAM",
   "vram": "GPU memory",
