@@ -5,9 +5,9 @@ An [Omarchy](https://omarchy.org) bar widget: the programs holding the most RAM 
 ![Memory Use](preview.png)
 
 - One row per program, its child processes added together.
-- Rows keep their order while the card is open; **Refresh** re-sorts.
+- Rows keep their order while open; **Refresh** re-sorts.
 - **Close** asks the program to quit. **Kill** stops it at once.
-- Settings: ask before Close, ask before Kill, and the size a program needs to be listed. Press **−** at 50 MB to hide a list.
+- Settings: ask before Close, ask before Kill, and the minimum size to list. Press **−** at 50 MB to hide a list.
 - The desktop itself and other users' processes are never listed.
 
 ## Install
