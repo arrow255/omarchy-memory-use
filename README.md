@@ -24,8 +24,8 @@ A row remembers its program's start time, so a PID the kernel has since given to
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/arrow255/omarchy-memhogs --enable
-omarchy bar put santeri.memhogs --section right
+omarchy plugin add https://github.com/arrow255/omarchy-memory-use --enable
+omarchy bar put io.github.arrow255.memory-use --section right
 ```
 
 Needs nothing beyond Omarchy: the helper is Python 3 standard library.
@@ -41,6 +41,10 @@ memhogs kill PID START [--dry-run]
 ```
 
 `--dry-run` prints what it would signal or stop, and touches nothing.
+
+## Translations
+
+English and Finnish ship with it, and Omarchy picks the one matching your language. To add yours, copy `i18n/en.json` to `i18n/<code>.json` (an [Omarchy language code](https://omarchy.org)), translate the values, and open a pull request.
 
 ## Tests
 

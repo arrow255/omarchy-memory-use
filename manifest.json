@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "id": "santeri.memhogs",
+  "id": "io.github.arrow255.memory-use",
   "name": "Memory Use",
   "version": "0.1.0",
   "author": "arrow255",
   "license": "MIT",
   "description": "The programs holding the most RAM and GPU memory, with Close and Kill.",
-  "homepage": "https://github.com/arrow255/omarchy-memhogs",
+  "homepage": "https://github.com/arrow255/omarchy-memory-use",
   "kinds": [
     "bar-widget"
   ],

@@ -11,7 +11,7 @@ import "Floors.js" as Floors
 // Settings open in the same card, which keeps its size.
 BarWidget {
   id: root
-  moduleName: "santeri.memhogs"
+  moduleName: "io.github.arrow255.memory-use"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -120,7 +120,7 @@ BarWidget {
   function saveNext() {
     if (saveProc.running || saveProc.queue.length === 0) return
     var item = saveProc.queue.shift()
-    saveProc.command = ["omarchy", "bar", "set", "santeri.memhogs", item[0], JSON.stringify(item[1]), "--json"]
+    saveProc.command = ["omarchy", "bar", "set", "io.github.arrow255.memory-use", item[0], JSON.stringify(item[1]), "--json"]
     saveProc.running = true
   }
 
@@ -194,7 +194,6 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰍛"
-    tooltipText: root.popupOpen ? "" : strings.t("tooltip")
     onPressed: function(mouseButton) { root.popupOpen = !root.popupOpen }
   }
 
@@ -303,7 +302,6 @@ BarWidget {
           anchors.rightMargin: Style.space(4)
           anchors.verticalCenter: parent.verticalCenter
           text: row.confirming === "" ? strings.t("close") : strings.t(row.confirming + "Sure")
-          tooltipText: row.confirming === "" ? strings.t("closeTip").arg(row.shownName) : ""
           foreground: row.confirming === "kill" ? Commons.Color.urgent : root.fg
           enabled: !row.gone && root.busyKey === ""
           onClicked: row.press(row.confirming === "" ? "close" : row.confirming)
@@ -315,7 +313,6 @@ BarWidget {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           text: row.confirming === "" ? strings.t("kill") : strings.t("cancel")
-          tooltipText: row.confirming === "" ? strings.t("killTip").arg(row.shownName) : ""
           foreground: row.confirming === "" ? Commons.Color.urgent : root.fg
           enabled: !row.gone && root.busyKey === ""
           onClicked: { if (row.confirming === "") row.press("kill"); else row.confirming = "" }
@@ -483,7 +480,7 @@ BarWidget {
           anchors.left: parent.left
           anchors.right: refreshButton.left
           anchors.verticalCenter: parent.verticalCenter
-          text: root.showSettings ? strings.t("settings") : strings.t("title")
+          text: strings.t("title")
           font.pixelSize: Style.font.subtitle
           font.bold: true
         }
@@ -493,7 +490,6 @@ BarWidget {
           anchors.right: settingsButton.left
           anchors.verticalCenter: parent.verticalCenter
           iconText: "󰑐"
-          tooltipText: strings.t("refresh")
           foreground: root.fg
           horizontalPadding: Style.spacing.controlPaddingX
           verticalPadding: Style.spacing.controlPaddingY
@@ -508,7 +504,6 @@ BarWidget {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           iconText: root.showSettings ? "󰅖" : "󰒓"
-          tooltipText: root.showSettings ? strings.t("back") : strings.t("settings")
           foreground: root.fg
           horizontalPadding: Style.spacing.controlPaddingX
           verticalPadding: Style.spacing.controlPaddingY
