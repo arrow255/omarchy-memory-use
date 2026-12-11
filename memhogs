@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""memhogs: the programs holding the most RAM and GPU memory, and closing them.
+
+  memhogs list [--ram-min MB] [--vram-min MB]
+                             JSON: every program of this user, and the biggest by RAM and VRAM (default 300 MB)
+  memhogs close PID START    close the program's windows, then SIGTERM its root process
+  memhogs kill PID START     SIGKILL every process of the program
+  add --dry-run to close or kill to print what it would do instead
+
+PID and START name a program's root process as `list` printed it; START is the
+process start time, so a PID the kernel has since reused is never touched.
+Standard library only, so it runs on any Omarchy without a build step.
+"""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+THRESHOLD = 300 * 1024 * 1024
+LIMIT = 8
+MAX_NAME = 40
+
+# Never listed, never signalled: the desktop itself.
+PROTECTED = {
+    "systemd", "init", "Hyprland", "start-hyprland", "uwsm", "Xwayland", "Xorg",
+    "quickshell", "qs", "omarchy-shell", "dbus-broker", "dbus-broker-lau", "dbus-daemon",
+    "pipewire", "pipewire-pulse", "wireplumber", "greetd", "login", "sshd", "sshd-session",
+    "ssh-agent", "gpg-agent", "xdg-desktop-por", "xdg-document-po", "xdg-permission-",
+    "hypridle", "hyprsunset", "hyprpolkitagent", "polkit-gnome-au", "gnome-keyring-d",
+    "swayosd-server", "mako", "walker", "elephant", "at-spi-bus-laun", "at-spi2-registr",
+    "gvfsd", "kwalletd6",
+}
+
+# A process whose parent is one of these is the root of its own program.
+# Matched on comm, so a script named after its program ("steam") is not a shell.
+STOP_PARENTS = PROTECTED | {
+    "bash", "zsh", "fish", "sh", "dash", "nu", "tmux: server", "tmux", "screen", "zellij",
+    "sudo", "su", "doas", "uwsm-app", "systemd-run",
+    "foot", "alacritty", "kitty", "ghostty", "wezterm-gui", "konsole", "gnome-terminal-",
+    "reaper",
+}
+
+INTERPRETERS = {"sh", "bash", "dash", "zsh", "python", "python3", "node", "nodejs", "perl", "ruby", "bun", "deno", "java"}
+WINE = {"wine", "wine64", "wine-preloader", "wine64-preloader", "wineloader"}
+# Roots that only start something else: the program is named after its biggest member.
+WRAPPERS = {"steam-launch-wrapper", "pressure-vessel-wrap", "pv-bwrap", "bwrap", "proton", "gamemoderun", "gamescope", "env", "flatpak-bwrap"}
+
+PRETTY = {
+    "brave": "Brave", "brave-browser": "Brave", "chrome": "Chrome", "google-chrome": "Chrome",
+    "chromium": "Chromium", "firefox": "Firefox", "zen": "Zen", "zen-bin": "Zen",
+    "claude-desktop": "Claude", "claude": "Claude", "EpicGamesLauncher": "Epic Games",
+    "steam": "Steam", "heroic": "Heroic", "discord": "Discord", "Discord": "Discord",
+    "spotify": "Spotify", "code": "VS Code", "obsidian": "Obsidian", "signal-desktop": "Signal",
+    "llama-server": "llama.cpp", "ollama": "Ollama", "nautilus": "Files", "thunderbird": "Thunderbird",
+}
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏ -‮⁦-⁩]")
+
+
+def clean(text):
+    text = _CONTROL.sub("", str(text)).strip()
+    return text[:MAX_NAME] if text else "?"
+
+
+def parse_size(text):
+    """'12 KiB' -> 12288. Bytes when there is no unit. None if unreadable."""
+    parts = str(text).split()
+    if not parts:
+        return None
+    try:
+        value = int(parts[0])
+    except ValueError:
+        return None
+    unit = parts[1] if len(parts) > 1 else ""
+    scale = {"": 1, "B": 1, "KiB": 1024, "kB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3}.get(unit)
+    return value * scale if scale is not None and value >= 0 else None
+
+
+def _read(path, mode="r"):
+    try:
+        with open(path, mode) as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def read_stat(root, pid):
+    """(comm, ppid, start) or None."""
+    text = _read(f"{root}/{pid}/stat")
+    if not text or "(" not in text or ")" not in text:
+        return None
+    comm = text[text.index("(") + 1:text.rindex(")")]
+    rest = text[text.rindex(")") + 1:].split()
+    try:
+        return comm, int(rest[1]), int(rest[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def read_uid(root, pid):
+    text = _read(f"{root}/{pid}/status")
+    for line in (text or "").splitlines():
+        if line.startswith("Uid:"):
+            try:
+                return int(line.split()[1])
+            except (IndexError, ValueError):
+                return None
+    return None
+
+
+def read_ram(root, pid):
+    """PSS in bytes (shared pages split fairly), or RSS when smaps_rollup is unreadable."""
+    for name, key in (("smaps_rollup", "Pss:"), ("status", "VmRSS:")):
+        for line in (_read(f"{root}/{pid}/{name}") or "").splitlines():
+            if line.startswith(key):
+                size = parse_size(" ".join(line.split()[1:]))
+                if size is not None:
+                    return size
+    return 0
+
+
+def read_vram(root, pid):
+    """{(pdev, client_id): bytes} for the DRM clients this process holds open."""
+    clients = {}
+    fd_dir = f"{root}/{pid}/fd"
+    try:
+        fds = os.listdir(fd_dir)
+    except OSError:
+        return clients
+    for fd in fds:
+        try:
+            if not os.readlink(f"{fd_dir}/{fd}").startswith("/dev/dri/"):
+                continue
+        except OSError:
+            continue
+        info = {}
+        for line in (_read(f"{root}/{pid}/fdinfo/{fd}") or "").splitlines():
+            key, _, value = line.partition(":")
+            info[key.strip()] = value.strip()
+        if "drm-client-id" not in info or "drm-memory-vram" not in info:
+            continue
+        size = parse_size(info["drm-memory-vram"])
+        if size is not None:
+            clients[(info.get("drm-pdev", ""), info["drm-client-id"])] = size
+    return clients
+
+
+def _base(path):
+    return re.split(r"[\\/]", path.rstrip("\\/"))[-1] if path else ""
+
+
+def program_name(root, pid, comm):
+    """What a person calls this process: the program, not the interpreter running it."""
+    argv = [a for a in (_read(f"{root}/{pid}/cmdline", "rb") or b"").decode("utf-8", "replace").split("\0") if a]
+    try:
+        exe = _base(os.readlink(f"{root}/{pid}/exe").removesuffix(" (deleted)"))
+    except OSError:
+        exe = ""
+    name = exe or _base(argv[0] if argv else "") or comm
+    if exe in WINE and argv:
+        name = _base(argv[0])
+    elif exe == "conmon" or comm == "conmon":
+        # a podman container: its name, less Omarchy's local-model prefix
+        tail = argv[argv.index("-n") + 1] if "-n" in argv[:-1] else ""
+        name = tail.removeprefix("omarchy-agent-local-model-") or comm
+    elif re.sub(r"[\d.]+$", "", exe) in INTERPRETERS:
+        name = comm
+        args = iter(argv[1:])
+        for arg in args:
+            if arg == "-c":
+                break
+            if arg == "-m":
+                name = next(args, comm)
+                break
+            if not arg.startswith("-"):
+                name = _base(arg) or comm
+                break
+    return PRETTY.get(name, name)
+
+
+def programs(root, uid):
+    """({pid: proc}, {root_pid: [member pids]}) for this user's programs."""
+    procs = {}
+    try:
+        entries = os.listdir(root)
+    except OSError:
+        entries = []
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        stat = read_stat(root, pid)
+        if stat is None:
+            continue
+        comm, ppid, start = stat
+        procs[pid] = {"comm": comm, "ppid": ppid, "start": start, "uid": read_uid(root, pid)}
+
+    roots = {}
+
+    def root_of(pid):
+        path, seen = [], set()
+        cur = pid
+        while cur not in roots:
+            path.append(cur)
+            seen.add(cur)
+            ppid = procs[cur]["ppid"]
+            parent = procs.get(ppid)
+            if (parent is None or ppid <= 1 or parent["uid"] != uid
+                    or parent["comm"] in STOP_PARENTS or ppid in seen):
+                roots[cur] = cur
+                break
+            cur = ppid
+        for p in path:  # remember the answer for everyone on the way up
+            roots[p] = roots[cur]
+        return roots[pid]
+
+    groups = {}
+    for pid, p in procs.items():
+        if p["uid"] != uid or pid <= 1 or p["comm"] in PROTECTED:
+            continue
+        r = root_of(pid)
+        if procs[r]["comm"] in PROTECTED:
+            continue
+        groups.setdefault(r, []).append(pid)
+    return procs, groups
+
+
+def scan(root="/proc", uid=None, threshold=THRESHOLD, limit=LIMIT, vram_threshold=None):
+    uid = os.getuid() if uid is None else uid
+    procs, groups = programs(root, uid)
+    gpu = False
+    apps = {}
+    for r, members in groups.items():
+        ram = 0
+        clients = {}
+        biggest = (-1, r)
+        for pid in members:
+            mem = read_ram(root, pid)
+            ram += mem
+            biggest = max(biggest, (mem, pid))
+            clients.update(read_vram(root, pid))
+        if clients:
+            gpu = True
+        name = program_name(root, r, procs[r]["comm"])
+        if name in WRAPPERS and biggest[1] != r:
+            name = program_name(root, biggest[1], procs[biggest[1]]["comm"])
+        key = f"{r}:{procs[r]['start']}"
+        apps[key] = {"key": key, "pid": r, "start": procs[r]["start"], "name": clean(name),
+                     "ram": ram, "vram": sum(clients.values()), "nproc": len(members)}
+
+    floors = {"ram": threshold, "vram": threshold if vram_threshold is None else vram_threshold}
+
+    def top(field):
+        big = [a for a in apps.values() if a[field] >= floors[field] and a[field] > 0]
+        big.sort(key=lambda a: (-a[field], a["key"]))
+        return [a["key"] for a in big[:limit]]
+
+    return {"gpu": gpu, "apps": apps, "ram": top("ram"), "vram": top("vram")}
+
+
+def user_service(root, pid, cgroup_root, uid, keep):
+    """The systemd user service pid runs in, when stopping it can't take
+    anything else down: every process in it is this user's, none is part of
+    the desktop or a shell, and none is in `keep`. Else None."""
+    text = _read(f"{root}/{pid}/cgroup") or ""
+    path = next((line[3:] for line in text.splitlines() if line.startswith("0::")), "")
+    parts = path.strip("/").split("/")
+    if not any(p.startswith("user@") for p in parts):
+        return None
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i].endswith(".service") and not parts[i].startswith("user@"):
+            unit_dir = os.path.join(cgroup_root, *parts[:i + 1])
+            pids = set()
+            for dirpath, _, files in os.walk(unit_dir):
+                if "cgroup.procs" in files:
+                    for line in (_read(os.path.join(dirpath, "cgroup.procs")) or "").split():
+                        if line.isdigit():
+                            pids.add(int(line))
+            safe = all(read_uid(root, p) == uid and p not in keep
+                       and (read_stat(root, p) or ("sh",))[0] not in STOP_PARENTS for p in pids)
+            if pids and pid in pids and safe and re.fullmatch(r"[\w@.:-]+\.service", parts[i]):
+                return parts[i]
+            return None
+    return None
+
+
+class System:
+    """The real effects; tests swap in a fake."""
+
+    def kill(self, pid, sig):
+        os.kill(pid, sig)
+
+    def clients(self):
+        try:
+            out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=5)
+            data = json.loads(out.stdout or "[]")
+            return data if isinstance(data, list) else []
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return []
+
+    def stop_unit(self, unit):
+        subprocess.run(["systemctl", "--user", "stop", "--no-block", unit], capture_output=True, timeout=10)
+
+    def kill_unit(self, unit):
+        subprocess.run(["systemctl", "--user", "kill", "--signal=SIGKILL", unit], capture_output=True, timeout=10)
+
+    def close_window(self, address):
+        if re.fullmatch(r"0x[0-9a-fA-F]+", str(address)):
+            subprocess.run(["hyprctl", "dispatch", "closewindow", f"address:{address}"],
+                           capture_output=True, timeout=5)
+
+
+def act(action, pid, start, root="/proc", uid=None, sys=None, self_pid=None, cgroup_root="/sys/fs/cgroup"):
+    uid = os.getuid() if uid is None else uid
+    sys = sys or System()
+    self_pid = os.getpid() if self_pid is None else self_pid
+    if action not in ("close", "kill") or pid <= 1 or start < 0:
+        return {"ok": False, "error": "bad-args"}
+    stat = read_stat(root, pid)
+    if stat is None or stat[2] != start:
+        return {"ok": False, "error": "gone"}
+    if read_uid(root, pid) != uid or stat[0] in PROTECTED:
+        return {"ok": False, "error": "protected"}
+    members = programs(root, uid)[1].get(pid)
+    if not members:
+        return {"ok": False, "error": "gone"}
+    # never take down whatever is running this helper (the shell, the desktop)
+    cur, ancestry = self_pid, set()
+    while cur > 1 and cur not in ancestry:
+        if cur == pid:
+            return {"ok": False, "error": "protected"}
+        ancestry.add(cur)
+        st = read_stat(root, cur)
+        cur = st[1] if st else 0
+    # A program that is a whole systemd service (a local model, a server) is
+    # stopped through systemd, so it isn't simply restarted.
+    unit = user_service(root, pid, cgroup_root, uid, ancestry)
+    try:
+        if unit and action == "close":
+            sys.stop_unit(unit)
+        elif unit:
+            sys.kill_unit(unit)
+            sys.stop_unit(unit)
+        elif action == "close":
+            owned = set(members)
+            for client in sys.clients():
+                if isinstance(client, dict) and client.get("pid") in owned:
+                    sys.close_window(client.get("address"))
+            _signal(sys, pid, signal.SIGTERM)
+        else:
+            for p in sorted(members, reverse=True):
+                if p != pid:
+                    _signal(sys, p, signal.SIGKILL)
+            _signal(sys, pid, signal.SIGKILL)
+    except PermissionError:
+        return {"ok": False, "error": "denied"}
+    return {"ok": True}
+
+
+class DryRun(System):
+    """--dry-run: report what would be signalled and closed, touch nothing."""
+
+    def __init__(self):
+        self.would = []
+
+    def kill(self, pid, sig):
+        self.would.append(["signal", pid, int(sig)])
+
+    def close_window(self, address):
+        self.would.append(["closewindow", str(address)])
+
+    def stop_unit(self, unit):
+        self.would.append(["stop", unit])
+
+    def kill_unit(self, unit):
+        self.would.append(["killunit", unit])
+
+
+def _signal(sys, pid, sig):
+    try:
+        sys.kill(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def main(argv):
+    if argv[:1] == ["list"]:
+        floors = {"--ram-min": THRESHOLD, "--vram-min": THRESHOLD}
+        rest = argv[1:]
+        while rest:
+            if len(rest) < 2 or rest[0] not in floors or not rest[1].isdigit() or len(rest[1]) > 7:
+                print(json.dumps({"ok": False, "error": "bad-args"}))
+                return 2
+            floors[rest[0]] = int(rest[1]) * 1024 * 1024
+            rest = rest[2:]
+        print(json.dumps(scan(threshold=floors["--ram-min"], vram_threshold=floors["--vram-min"])))
+        return 0
+    dry = argv[-1:] == ["--dry-run"]
+    if dry:
+        argv = argv[:-1]
+    if len(argv) == 3 and argv[0] in ("close", "kill") and argv[1].isdigit() and argv[2].isdigit():
+        system = DryRun() if dry else System()
+        result = act(argv[0], int(argv[1]), int(argv[2]), sys=system)
+        if dry and result["ok"]:
+            result["would"] = system.would
+    else:
+        result = {"ok": False, "error": "bad-args"}
+    print(json.dumps(result))
+    return 0 if result["ok"] else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

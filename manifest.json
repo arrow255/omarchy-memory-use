@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "santeri.memhogs",
+  "name": "Memory Hogs",
+  "version": "0.1.0",
+  "author": "arrow255",
+  "license": "MIT",
+  "description": "The programs holding the most RAM and GPU memory, with Close and Kill.",
+  "homepage": "https://github.com/arrow255/omarchy-memhogs",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Memory Hogs",
+    "description": "The biggest programs by RAM and GPU memory, closable with a click",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "confirmClose": false,
+      "confirmKill": true,
+      "ramMinMb": 300,
+      "vramMinMb": 300
+    },
+    "schema": [
+      {
+        "key": "confirmClose",
+        "type": "boolean",
+        "label": "Confirm Close",
+        "description": "Ask before closing a program.",
+        "defaultValue": false
+      },
+      {
+        "key": "confirmKill",
+        "type": "boolean",
+        "label": "Confirm Kill",
+        "description": "Ask before killing a program.",
+        "defaultValue": true
+      },
+      {
+        "key": "ramMinMb",
+        "type": "integer",
+        "label": "RAM floor (MB)",
+        "description": "Show programs using at least this much RAM.",
+        "min": 50,
+        "max": 16000,
+        "step": 50,
+        "defaultValue": 300
+      },
+      {
+        "key": "vramMinMb",
+        "type": "integer",
+        "label": "GPU memory floor (MB)",
+        "description": "Show programs using at least this much GPU memory.",
+        "min": 50,
+        "max": 16000,
+        "step": 50,
+        "defaultValue": 300
+      }
+    ]
+  }
+}

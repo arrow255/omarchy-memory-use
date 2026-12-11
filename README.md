@@ -1,0 +1,53 @@
+# Memory Hogs
+
+A minimal [Omarchy](https://omarchy.org) bar widget: the programs holding the most
+RAM and GPU memory, each with **Close** and **Kill**. Nothing else.
+
+When a local model, a game or a big build won't start for lack of memory, click the
+chip in the bar, see what's holding it, and close it.
+
+![Memory Hogs](preview.png)
+
+- One row per **program**: Brave, Claude, Steam, a game or a local model, its child processes added together.
+- Two lists: **RAM** (PSS, so shared pages aren't counted twice) and **GPU memory** (VRAM, from the kernel's DRM fdinfo, so AMD, Intel and NVIDIA all work).
+- Only the big ones: 300 MB and up by default, at most 8 rows per list.
+- **Rows never jump.** The order is frozen when the card opens; numbers update in place every 2 s, a closed program dims where it was, and **Refresh** re-sorts.
+- **Close** closes the program's windows and asks it to quit (SIGTERM). **Kill** stops it at once (SIGKILL).
+  A program that is a whole systemd user service, such as an Omarchy local model, is stopped through systemd instead, so it isn't restarted.
+- Settings in the same card, which keeps its size: ask before Close, ask before Kill (on by default), and the RAM and GPU floors.
+
+The desktop itself (Hyprland, the Omarchy shell, Xwayland, systemd, other users' processes) is never listed and can't be closed.
+A row remembers its program's start time, so a PID the kernel has since given to something else is never touched.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/arrow255/omarchy-memhogs --enable
+omarchy bar put santeri.memhogs --section right
+```
+
+Needs nothing beyond Omarchy: the helper is Python 3 standard library.
+
+## The helper
+
+`memhogs` does the reading and the closing, and works on its own too:
+
+```bash
+memhogs list [--ram-min MB] [--vram-min MB]   # JSON
+memhogs close PID START [--dry-run]
+memhogs kill PID START [--dry-run]
+```
+
+`--dry-run` prints what it would signal or stop, and touches nothing.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+The tests run against a fake `/proc`; nothing on the machine is signalled.
+
+## License
+
+MIT
