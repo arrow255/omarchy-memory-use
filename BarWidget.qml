@@ -443,7 +443,7 @@ BarWidget {
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(96)
       horizontalAlignment: Text.AlignHCenter
-      text: "≥ " + root.floorText(floorRow.value)
+      text: root.floorText(floorRow.value)
       font.features: { "tnum": 1 }
     }
 
