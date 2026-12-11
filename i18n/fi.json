@@ -28,6 +28,5 @@
   "confirmKill": "Kysy ennen tappamista",
   "ramFloor": "RAM, vähintään",
   "vramFloor": "Näytönohjain, vähintään",
-  "tb": "%1 Tt",
-  "stepHint": "Shift ×2 · Ctrl ×10 · molemmat ×100 · pidä pohjassa"
+  "tb": "%1 Tt"
 }

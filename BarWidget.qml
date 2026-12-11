@@ -588,13 +588,6 @@ BarWidget {
             key: "vramMinMb"
             value: root.vramMinMb
           }
-
-          Label {
-            width: parent.width
-            text: strings.t("stepHint")
-            font.pixelSize: Style.font.caption
-            opacity: 0.5
-          }
         }
       }
     }
