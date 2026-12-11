@@ -27,5 +27,7 @@
   "confirmClose": "Ask before Close",
   "confirmKill": "Ask before Kill",
   "ramFloor": "RAM, at least",
-  "vramFloor": "GPU memory, at least"
+  "vramFloor": "GPU memory, at least",
+  "tb": "%1 TB",
+  "stepHint": "Shift ×2 · Ctrl ×10 · both ×100 · hold to repeat"
 }

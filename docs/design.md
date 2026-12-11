@@ -61,6 +61,14 @@ Close: `hyprctl dispatch closewindow pid:<pid>` for each window the group owns,
 then SIGTERM to the root. Kill: SIGKILL to every process in the group.
 Protected processes are refused even if asked.
 
+## Settings
+
+In the same card (a gear in the header), which keeps its size: ask before Close
+(off), ask before Kill (on), RAM floor and GPU floor. Floors step through a ladder
+of round numbers that grows with the size and ends at what the machine has
+(`Floors.js`); Shift ×2, Ctrl ×10, both ×100, hold to repeat (accelerating), wheel too.
+Saved to shell.json with `omarchy bar set`, debounced while stepping.
+
 ## Left to the builder
 
 Glyphs, exact layout, the tidy-name table, error wording.

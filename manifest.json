@@ -46,7 +46,7 @@
         "label": "RAM floor (MB)",
         "description": "Show programs using at least this much RAM.",
         "min": 50,
-        "max": 16000,
+        "max": 1073741824,
         "step": 50,
         "defaultValue": 300
       },
@@ -56,7 +56,7 @@
         "label": "GPU memory floor (MB)",
         "description": "Show programs using at least this much GPU memory.",
         "min": 50,
-        "max": 16000,
+        "max": 1073741824,
         "step": 50,
         "defaultValue": 300
       }

@@ -15,6 +15,8 @@ chip in the bar, see what's holding it, and close it.
 - **Close** closes the program's windows and asks it to quit (SIGTERM). **Kill** stops it at once (SIGKILL).
   A program that is a whole systemd user service, such as an Omarchy local model, is stopped through systemd instead, so it isn't restarted.
 - Settings in the same card, which keeps its size: ask before Close, ask before Kill (on by default), and the RAM and GPU floors.
+- The floors step through round numbers whose steps grow with the size (50 MB … 750 MB, 1 GB, 1.25 GB, 1.5 GB, 2 GB … up to what the machine has, in TB if it has that much).
+  **Shift** ×2, **Ctrl** ×10, both ×100; hold a button to keep stepping, faster the longer you hold; the mouse wheel works too.
 
 The desktop itself (Hyprland, the Omarchy shell, Xwayland, systemd, other users' processes) is never listed and can't be closed.
 A row remembers its program's start time, so a PID the kernel has since given to something else is never touched.

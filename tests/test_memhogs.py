@@ -64,6 +64,7 @@ class FakeProc:
         return start
 
     def scan(self, **kw):
+        kw.setdefault("drm_root", str(self.root / "drm"))
         return mh.scan(str(self.root), uid=UID, **kw)
 
 
@@ -254,6 +255,26 @@ class ScanTests(unittest.TestCase):
         self.assertLess(time.time() - t0, 3)
         self.assertEqual(out["apps"][out["ram"][0]]["nproc"], 2000)
 
+    def test_totals(self):
+        (self.fp.root / "meminfo").write_text("MemTotal:       32668940 kB\nMemFree: 1 kB\n")
+        drm = self.fp.root / "drm"
+        for card, dev, vram in (("card0", "igpu", 536870912), ("card1", "dgpu", 25753026560),
+                                ("renderD129", "dgpu", 25753026560), ("card2", "nogpu", None)):
+            d = self.fp.root / "devices" / dev
+            d.mkdir(parents=True, exist_ok=True)
+            if vram is not None:
+                (d / "mem_info_vram_total").write_text(f"{vram}\n")
+            (drm / card).mkdir(parents=True)
+            os.symlink(d, drm / card / "device")
+        out = self.fp.scan()
+        self.assertEqual(out["ramTotal"], 32668940 * 1024)
+        self.assertEqual(out["vramTotal"], 536870912 + 25753026560)
+
+    def test_totals_unknown(self):
+        out = self.fp.scan()
+        self.assertEqual(out["ramTotal"], 0)
+        self.assertEqual(out["vramTotal"], 0)
+
     def test_key_includes_start_time(self):
         start = self.fp.add(9200, 900, "brave", "/opt/brave/brave", pss_mb=500, start=424242)
         out = self.fp.scan()
@@ -414,6 +435,62 @@ class ActionTests(unittest.TestCase):
                 raise PermissionError
         res, _ = self.act("close", 1000, self.start, Denied())
         self.assertEqual(res, {"ok": False, "error": "denied"})
+
+
+class FloorsTests(unittest.TestCase):
+    """Floors.js, the settings stepper, run under node when there is one."""
+
+    def run_js(self, expr):
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node")
+        src = (HERE.parent / "Floors.js").read_text().replace(".pragma library", "")
+        p = subprocess.run([node, "-e", src + "\nconsole.log(JSON.stringify(" + expr + "))"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_ladder_grows_and_stops_at_the_machine(self):
+        steps = self.run_js("ladder(32 * 1024)")
+        self.assertEqual(steps[:11], [50, 75, 100, 150, 200, 250, 300, 400, 500, 600, 750])
+        self.assertEqual(steps[11:20], [1024, 1280, 1536, 2048, 2560, 3072, 4096, 5120, 6144])
+        self.assertEqual(steps[-1], 32 * 1024)
+        self.assertEqual(steps, sorted(set(steps)))
+
+    def test_ladder_reaches_terabytes(self):
+        steps = self.run_js("ladder(3 * 1024 * 1024)")
+        self.assertGreaterEqual(steps[-1], 3 * 1024 * 1024)
+        self.assertLess(len(steps), 60)
+
+    def test_click_steps_one(self):
+        self.assertEqual(self.run_js("step(300, 1, 1, 32768)"), 400)
+        self.assertEqual(self.run_js("step(300, -1, 1, 32768)"), 250)
+        self.assertEqual(self.run_js("step(333, 1, 1, 32768)"), 400)
+        self.assertEqual(self.run_js("step(333, -1, 1, 32768)"), 300)
+        self.assertEqual(self.run_js("step(750, 1, 1, 32768)"), 1024)
+
+    def test_modifiers_multiply(self):
+        self.assertEqual(self.run_js("factor(true, false)"), 2)
+        self.assertEqual(self.run_js("factor(false, true)"), 10)
+        self.assertEqual(self.run_js("factor(true, true)"), 100)
+        self.assertEqual(self.run_js("step(300, 1, 2, 32768)"), 600)
+        self.assertEqual(self.run_js("step(300, 1, 10, 32768)"), 3072)
+        self.assertEqual(self.run_js("step(300, 1, 100, 32768)"), 32768)  # capped at the machine
+        self.assertEqual(self.run_js("step(3072, -1, 10, 32768)"), 300)
+
+    def test_edges_hold(self):
+        self.assertEqual(self.run_js("step(50, -1, 100, 32768)"), 50)
+        self.assertEqual(self.run_js("step(32768, 1, 1, 32768)"), 32768)
+        self.assertEqual(self.run_js("step(NaN, 1, 1, 0)"), 400)
+        self.assertEqual(self.run_js("step(1e12, -1, 1, 1024)"), 1024)
+
+    def test_units(self):
+        self.assertEqual(self.run_js("unitOf(300)"), [300, "mb"])
+        self.assertEqual(self.run_js("unitOf(1536)"), [1.5, "gb"])
+        self.assertEqual(self.run_js("unitOf(2 * 1024 * 1024)"), [2, "tb"])
+        self.assertEqual(self.run_js("decimals(1.25)"), 2)
+        self.assertEqual(self.run_js("decimals(3)"), 0)
 
 
 class CliTests(unittest.TestCase):

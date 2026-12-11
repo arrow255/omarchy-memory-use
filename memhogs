@@ -228,7 +228,7 @@ def programs(root, uid):
     return procs, groups
 
 
-def scan(root="/proc", uid=None, threshold=THRESHOLD, limit=LIMIT, vram_threshold=None):
+def scan(root="/proc", uid=None, threshold=THRESHOLD, limit=LIMIT, vram_threshold=None, drm_root="/sys/class/drm"):
     uid = os.getuid() if uid is None else uid
     procs, groups = programs(root, uid)
     gpu = False
@@ -258,7 +258,37 @@ def scan(root="/proc", uid=None, threshold=THRESHOLD, limit=LIMIT, vram_threshol
         big.sort(key=lambda a: (-a[field], a["key"]))
         return [a["key"] for a in big[:limit]]
 
-    return {"gpu": gpu, "apps": apps, "ram": top("ram"), "vram": top("vram")}
+    return {"gpu": gpu, "apps": apps, "ram": top("ram"), "vram": top("vram"),
+            "ramTotal": ram_total(root), "vramTotal": vram_total(drm_root)}
+
+
+def ram_total(root):
+    for line in (_read(f"{root}/meminfo") or "").splitlines():
+        if line.startswith("MemTotal:"):
+            return parse_size(" ".join(line.split()[1:])) or 0
+    return 0
+
+
+def vram_total(drm_root):
+    """All dedicated GPU memory, each device once (a card and its render node share one)."""
+    seen, total = set(), 0
+    try:
+        cards = sorted(os.listdir(drm_root))
+    except OSError:
+        return 0
+    for card in cards:
+        device = f"{drm_root}/{card}/device"
+        try:
+            real = os.path.realpath(device)
+        except OSError:
+            continue
+        if real in seen:
+            continue
+        text = _read(f"{device}/mem_info_vram_total")
+        if text and text.strip().isdigit():
+            seen.add(real)
+            total += int(text.strip())
+    return total
 
 
 def user_service(root, pid, cgroup_root, uid, keep):
@@ -391,7 +421,7 @@ def main(argv):
         floors = {"--ram-min": THRESHOLD, "--vram-min": THRESHOLD}
         rest = argv[1:]
         while rest:
-            if len(rest) < 2 or rest[0] not in floors or not rest[1].isdigit() or len(rest[1]) > 7:
+            if len(rest) < 2 or rest[0] not in floors or not rest[1].isdigit() or len(rest[1]) > 10:
                 print(json.dumps({"ok": False, "error": "bad-args"}))
                 return 2
             floors[rest[0]] = int(rest[1]) * 1024 * 1024

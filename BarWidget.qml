@@ -3,6 +3,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Floors.js" as Floors
 
 // Memory hogs: the programs holding the most RAM and GPU memory, each with
 // Close and Kill. The row order is frozen when the card opens, so nothing
@@ -15,8 +16,13 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("memhogs")).replace(/^file:\/\//, ""))
-  // The floors a person can step through, in MB.
-  readonly property var floorSteps: [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000]
+  // What this machine has, in MiB, from the helper: the floors' ceilings.
+  property real ramTotalMb: 0
+  property real vramTotalMb: 0
+  function maxMb(name) {
+    var total = name === "vramMinMb" && vramTotalMb > 0 ? vramTotalMb : ramTotalMb
+    return total > 0 ? total : 1024 * 1024 * 1024
+  }
 
   // Settings: shell.json, with what was just changed here winning until it
   // comes back from there.
@@ -26,7 +32,7 @@ BarWidget {
   }
   function floor(name) {
     var value = Number(pref(name, 300))
-    return isFinite(value) ? Math.max(50, Math.min(16000, Math.round(value))) : 300
+    return isFinite(value) ? Math.max(Floors.MIN_MB, Math.min(Floors.ladder(maxMb(name)).slice(-1)[0], Math.round(value))) : 300
   }
   readonly property bool confirmClose: pref("confirmClose", false) === true
   readonly property bool confirmKill: pref("confirmKill", true) !== false
@@ -70,6 +76,8 @@ BarWidget {
     }
     apps = data.apps
     gpu = data.gpu === true
+    if (Number(data.ramTotal) > 0) ramTotalMb = Number(data.ramTotal) / (1024 * 1024)
+    if (Number(data.vramTotal) > 0) vramTotalMb = Number(data.vramTotal) / (1024 * 1024)
     if (reorderNext) {
       ramOrder = data.ram.filter(function(k) { return !!data.apps[k] })
       vramOrder = data.vram.filter(function(k) { return !!data.apps[k] })
@@ -116,20 +124,40 @@ BarWidget {
     saveProc.running = true
   }
 
-  function stepFloor(name, direction) {
+  // A floor moves at once on screen; it's saved, and the lists re-read,
+  // once the person stops changing it.
+  function stepFloor(name, direction, modifiers) {
+    var f = Floors.factor((modifiers & Qt.ShiftModifier) !== 0, (modifiers & Qt.ControlModifier) !== 0)
     var current = name === "ramMinMb" ? ramMinMb : vramMinMb
-    var steps = floorSteps
-    var next = current
-    if (direction > 0) {
-      for (var i = 0; i < steps.length; i++) if (steps[i] > current) { next = steps[i]; break }
-    } else {
-      for (var j = steps.length - 1; j >= 0; j--) if (steps[j] < current) { next = steps[j]; break }
+    var next = Floors.step(current, direction, f, maxMb(name))
+    if (next === current) return false
+    var held = Object.assign({}, pending)
+    held[name] = next
+    pending = held
+    floorSave.names[name] = true
+    floorSave.restart()
+    return true
+  }
+
+  Timer {
+    id: floorSave
+    property var names: ({})
+    interval: 600
+    onTriggered: {
+      var names = Object.keys(floorSave.names)
+      floorSave.names = {}
+      for (var i = 0; i < names.length; i++) root.save(names[i], root.pending[names[i]])
     }
-    if (next !== current) save(name, next)
+  }
+
+  function floorText(mb) {
+    var parts = Floors.unitOf(mb)
+    return strings.t(parts[1]).arg(Commons.I18n.formatNumber(parts[0], Floors.decimals(parts[0])))
   }
 
   function amount(bytes) {
     var mb = bytes / (1024 * 1024)
+    if (mb >= 1024 * 1000) return strings.t("tb").arg(Commons.I18n.formatNumber(mb / (1024 * 1024), 1))
     if (mb >= 1000) return strings.t("gb").arg(Commons.I18n.formatNumber(mb / 1024, 1))
     return strings.t("mb").arg(Commons.I18n.formatNumber(Math.round(mb), 0))
   }
@@ -322,6 +350,63 @@ BarWidget {
     }
   }
 
+  // − and +: a click steps once (Shift ×2, Ctrl ×10, both ×100), and held
+  // down it keeps stepping, faster the longer it's held.
+  component StepButton: Item {
+    id: stepButton
+    property string glyph: ""
+    property int direction: 1
+    property string key: ""
+    property int modifiers: 0
+    readonly property bool canStep: direction < 0
+      ? (key === "ramMinMb" ? root.ramMinMb : root.vramMinMb) > Floors.MIN_MB
+      : (key === "ramMinMb" ? root.ramMinMb : root.vramMinMb) < Floors.ladder(root.maxMb(key)).slice(-1)[0]
+    implicitWidth: Style.space(30)
+    implicitHeight: Style.space(26)
+    opacity: canStep ? 1 : 0.35
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius > 0 ? Style.space(6) : 0
+      color: root.fg
+      opacity: press.pressed ? 0.18 : press.containsMouse && stepButton.canStep ? 0.09 : 0
+    }
+
+    Text {
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: stepButton.glyph
+      color: root.fg
+      font.family: root.bar ? root.bar.fontFamily : Style.font.family
+      font.pixelSize: Style.font.body
+    }
+
+    Timer {
+      id: repeat
+      repeat: true
+      onTriggered: {
+        if (!root.stepFloor(stepButton.key, stepButton.direction, stepButton.modifiers)) { stop(); return }
+        interval = Math.max(45, Math.round(interval * 0.82))
+      }
+    }
+
+    MouseArea {
+      id: press
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: stepButton.canStep ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onPressed: function(mouse) {
+        stepButton.modifiers = mouse.modifiers
+        if (!root.stepFloor(stepButton.key, stepButton.direction, mouse.modifiers)) return
+        repeat.interval = 380
+        repeat.start()
+      }
+      onPositionChanged: function(mouse) { stepButton.modifiers = mouse.modifiers }
+      onReleased: repeat.stop()
+      onCanceled: repeat.stop()
+    }
+  }
+
   component FloorRow: Item {
     id: floorRow
     property string label: ""
@@ -329,6 +414,14 @@ BarWidget {
     property int value: 0
     width: parent ? parent.width : 0
     height: Math.max(floorLabel.implicitHeight, plus.implicitHeight)
+
+    // The wheel steps too, with the same modifiers.
+    WheelHandler {
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+      onWheel: function(event) {
+        if (event.angleDelta.y !== 0) root.stepFloor(floorRow.key, event.angleDelta.y > 0 ? 1 : -1, event.modifiers)
+      }
+    }
 
     Label {
       id: floorLabel
@@ -338,40 +431,32 @@ BarWidget {
       text: floorRow.label
     }
 
-    Button {
+    StepButton {
       id: minus
       anchors.right: floorValue.left
       anchors.verticalCenter: parent.verticalCenter
-      iconText: "󰍴"
-      foreground: root.fg
-      horizontalPadding: Style.spacing.controlPaddingX
-      verticalPadding: Style.space(2)
-      enabled: floorRow.value > root.floorSteps[0]
-      opacity: enabled ? 1 : 0.4
-      onClicked: root.stepFloor(floorRow.key, -1)
+      glyph: "󰍴"
+      direction: -1
+      key: floorRow.key
     }
 
     Label {
       id: floorValue
       anchors.right: plus.left
       anchors.verticalCenter: parent.verticalCenter
-      width: Style.space(72)
+      width: Style.space(80)
       horizontalAlignment: Text.AlignHCenter
-      text: root.amount(floorRow.value * 1024 * 1024)
+      text: root.floorText(floorRow.value)
       font.features: { "tnum": 1 }
     }
 
-    Button {
+    StepButton {
       id: plus
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      iconText: "󰐕"
-      foreground: root.fg
-      horizontalPadding: Style.spacing.controlPaddingX
-      verticalPadding: Style.space(2)
-      enabled: floorRow.value < root.floorSteps[root.floorSteps.length - 1]
-      opacity: enabled ? 1 : 0.4
-      onClicked: root.stepFloor(floorRow.key, 1)
+      glyph: "󰐕"
+      direction: 1
+      key: floorRow.key
     }
   }
 
@@ -502,6 +587,13 @@ BarWidget {
             label: strings.t("vramFloor")
             key: "vramMinMb"
             value: root.vramMinMb
+          }
+
+          Label {
+            width: parent.width
+            text: strings.t("stepHint")
+            font.pixelSize: Style.font.caption
+            opacity: 0.5
           }
         }
       }
