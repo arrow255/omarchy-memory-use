@@ -29,7 +29,13 @@ omarchy plugin add https://github.com/arrow255/omarchy-memory-use --enable
 omarchy bar put io.github.arrow255.memory-use --section right
 ```
 
-Needs nothing beyond Omarchy: the helper is Python 3 standard library.
+Needs nothing beyond Omarchy: the helper is Python 3 standard library, and it reads `/proc`, `/sys/class/drm` and the cgroup tree, and runs `hyprctl` and `systemctl --user` to close programs. Its settings live in this widget's entry in `~/.config/omarchy/shell.json`, written only when you change them in the card.
+
+## Remove
+
+```bash
+omarchy plugin remove io.github.arrow255.memory-use
+```
 
 ## The helper
 
