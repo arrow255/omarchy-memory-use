@@ -112,13 +112,25 @@ def read_uid(root, pid):
 
 
 def read_ram(root, pid):
-    """PSS in bytes (shared pages split fairly), or RSS when smaps_rollup is unreadable."""
-    for name, key in (("smaps_rollup", "Pss:"), ("status", "VmRSS:")):
-        for line in (_read(f"{root}/{pid}/{name}") or "").splitlines():
-            if line.startswith(key):
-                size = parse_size(" ".join(line.split()[1:]))
-                if size is not None:
-                    return size
+    """The memory a process holds itself, in bytes: anonymous and shared-memory
+    pages, shared ones split fairly (PSS). File-backed pages (the program's own
+    binary, libraries, files it maps) are left out: the kernel can drop and
+    re-read those, so they don't keep anything else from starting."""
+    fields = {}
+    for line in (_read(f"{root}/{pid}/smaps_rollup") or "").splitlines():
+        key, _, value = line.partition(":")
+        fields[key] = parse_size(value.strip())
+    if fields.get("Pss_Anon") is not None:
+        return fields["Pss_Anon"] + (fields.get("Pss_Shmem") or 0)
+    status = {}
+    for line in (_read(f"{root}/{pid}/status") or "").splitlines():
+        key, _, value = line.partition(":")
+        status[key] = parse_size(value.strip())
+    if status.get("RssAnon") is not None:
+        return status["RssAnon"] + (status.get("RssShmem") or 0)
+    for value in (fields.get("Pss"), status.get("VmRSS")):
+        if value is not None:
+            return value
     return 0
 
 

@@ -206,6 +206,21 @@ class ScanTests(unittest.TestCase):
         finally:
             fp.cleanup()
 
+    def test_file_backed_pages_are_left_out(self):
+        self.fp.add(6100, 900, "llama-server", "/usr/bin/llama-server", pss_mb=11000)
+        (self.fp.root / "6100" / "smaps_rollup").write_text(
+            "Rss: 11264000 kB\nPss: 11264000 kB\nPss_Anon: 10240000 kB\nPss_File: 1024000 kB\nPss_Shmem: 102400 kB\n")
+        out = self.fp.scan()
+        self.assertEqual(out["apps"][out["ram"][0]]["ram"], (10240000 + 102400) * 1024)
+
+    def test_status_anon_when_no_rollup_split(self):
+        self.fp.add(6200, 900, "firefox", "/usr/lib/firefox/firefox", rss_mb=900, smaps=False)
+        (self.fp.root / "6200" / "status").write_text(
+            f"Name:\tfirefox\nUid:\t{UID}\t{UID}\t{UID}\t{UID}\nVmRSS:\t{900 * 1024} kB\n"
+            f"RssAnon:\t{600 * 1024} kB\nRssFile:\t{300 * 1024} kB\nRssShmem:\t0 kB\n")
+        out = self.fp.scan()
+        self.assertEqual(out["apps"][out["ram"][0]]["ram"], 600 * MB)
+
     def test_pss_falls_back_to_rss(self):
         self.fp.add(6000, 900, "firefox", "/usr/lib/firefox/firefox", rss_mb=700, smaps=False)
         out = self.fp.scan()
