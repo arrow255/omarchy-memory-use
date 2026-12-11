@@ -3,7 +3,7 @@
   "title": "Memory use",
   "refresh": "Refresh and re-sort",
   "ram": "RAM",
-  "vram": "GPU memory",
+  "vram": "GPU",
   "close": "Close",
   "kill": "Kill",
   "closeTip": "Ask %1 to quit",
@@ -27,6 +27,6 @@
   "confirmClose": "Ask before Close",
   "confirmKill": "Ask before Kill",
   "ramFloor": "RAM, at least",
-  "vramFloor": "GPU memory, at least",
+  "vramFloor": "GPU, at least",
   "tb": "%1 TB"
 }

@@ -3,7 +3,7 @@
   "title": "Muistinkäyttö",
   "refresh": "Päivitä ja järjestä uudelleen",
   "ram": "RAM",
-  "vram": "Näytönohjaimen muisti",
+  "vram": "GPU",
   "close": "Sulje",
   "kill": "Tapa",
   "closeTip": "Pyydä ohjelmaa %1 sulkeutumaan",
@@ -27,6 +27,6 @@
   "confirmClose": "Kysy ennen sulkemista",
   "confirmKill": "Kysy ennen tappamista",
   "ramFloor": "RAM, vähintään",
-  "vramFloor": "Näytönohjain, vähintään",
+  "vramFloor": "GPU, vähintään",
   "tb": "%1 Tt"
 }
