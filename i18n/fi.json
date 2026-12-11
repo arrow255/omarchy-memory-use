@@ -6,7 +6,6 @@
   "kill": "Tapa",
   "closed": "suljettu",
   "none": "Mikään ohjelma ei ylitä rajaa %1",
-  "noGpu": "Näytönohjain ei kerro muistiaan ohjelmittain",
   "loading": "Luetaan muistia…",
   "error.gone": "%1 oli jo sulkeutunut",
   "error.protected": "%1 kuuluu työpöytään eikä sitä suljeta",
@@ -21,5 +20,6 @@
   "confirmClose": "Kysy ennen sulkemista",
   "confirmKill": "Kysy ennen tappamista",
   "tb": "%1 Tt",
-  "showIf": "Näytä yli"
+  "showIf": "Näytä yli",
+  "off": "Pois"
 }

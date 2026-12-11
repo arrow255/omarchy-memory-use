@@ -44,8 +44,8 @@
         "key": "ramMinMb",
         "type": "integer",
         "label": "RAM floor (MB)",
-        "description": "Show programs using at least this much RAM.",
-        "min": 50,
+        "description": "Show programs using at least this much RAM; 0 turns the list off.",
+        "min": 0,
         "max": 1073741824,
         "step": 50,
         "defaultValue": 300
@@ -54,8 +54,8 @@
         "key": "vramMinMb",
         "type": "integer",
         "label": "GPU memory floor (MB)",
-        "description": "Show programs using at least this much GPU memory.",
-        "min": 50,
+        "description": "Show programs using at least this much GPU memory; 0 turns the list off.",
+        "min": 0,
         "max": 1073741824,
         "step": 50,
         "defaultValue": 300

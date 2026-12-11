@@ -6,7 +6,6 @@
   "kill": "Kill",
   "closed": "closed",
   "none": "Nothing is over %1",
-  "noGpu": "The GPU doesn't report memory per program",
   "loading": "Reading memory…",
   "error.gone": "%1 had already closed",
   "error.protected": "%1 is part of the desktop and stays",
@@ -21,5 +20,6 @@
   "confirmClose": "Ask before Close",
   "confirmKill": "Ask before Kill",
   "tb": "%1 TB",
-  "showIf": "Show above"
+  "showIf": "Show above",
+  "off": "Off"
 }

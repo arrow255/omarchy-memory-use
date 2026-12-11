@@ -495,10 +495,17 @@ class FloorsTests(unittest.TestCase):
         self.assertEqual(self.run_js("step(3072, -1, 10, 32768)"), 300)
 
     def test_edges_hold(self):
-        self.assertEqual(self.run_js("step(50, -1, 100, 32768)"), 50)
+        self.assertEqual(self.run_js("step(50, -1, 100, 32768)"), 0)
+        self.assertEqual(self.run_js("step(75, -1, 100, 32768)"), 50)
         self.assertEqual(self.run_js("step(32768, 1, 1, 32768)"), 32768)
         self.assertEqual(self.run_js("step(NaN, 1, 1, 0)"), 400)
         self.assertEqual(self.run_js("step(1e12, -1, 1, 1024)"), 1024)
+
+    def test_off_below_the_lowest(self):
+        self.assertEqual(self.run_js("step(50, -1, 1, 32768)"), 0)
+        self.assertEqual(self.run_js("step(50, -1, 1, 32768, true)"), 50)  # holding doesn't turn it off
+        self.assertEqual(self.run_js("step(0, -1, 1, 32768)"), 0)
+        self.assertEqual(self.run_js("step(0, 1, 10, 32768)"), 50)
 
     def test_units(self):
         self.assertEqual(self.run_js("unitOf(300)"), [300, "mb"])

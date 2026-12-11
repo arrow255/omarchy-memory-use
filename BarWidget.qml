@@ -32,6 +32,7 @@ BarWidget {
   }
   function floor(name) {
     var value = Number(pref(name, 300))
+    if (value === 0 || pref(name, 300) === false) return 0  // off
     return isFinite(value) ? Math.max(Floors.MIN_MB, Math.min(Floors.ladder(maxMb(name)).slice(-1)[0], Math.round(value))) : 300
   }
   readonly property bool confirmClose: pref("confirmClose", false) === true
@@ -63,7 +64,11 @@ BarWidget {
 
   function read() {
     if (listProc.running) return
-    listProc.command = ["python3", "-I", helper, "list", "--ram-min", String(ramMinMb), "--vram-min", String(vramMinMb)]
+    // An off list asks for nothing: a floor no program reaches.
+    var off = "1073741824"
+    listProc.command = ["python3", "-I", helper, "list",
+                        "--ram-min", ramMinMb > 0 ? String(ramMinMb) : off,
+                        "--vram-min", vramMinMb > 0 ? String(vramMinMb) : off]
     listProc.running = true
   }
 
@@ -126,10 +131,10 @@ BarWidget {
 
   // A floor moves at once on screen; it's saved, and the lists re-read,
   // once the person stops changing it.
-  function stepFloor(name, direction, modifiers) {
+  function stepFloor(name, direction, modifiers, repeating) {
     var f = Floors.factor((modifiers & Qt.ShiftModifier) !== 0, (modifiers & Qt.ControlModifier) !== 0)
     var current = name === "ramMinMb" ? ramMinMb : vramMinMb
-    var next = Floors.step(current, direction, f, maxMb(name))
+    var next = Floors.step(current, direction, f, maxMb(name), repeating === true)
     if (next === current) return false
     var held = Object.assign({}, pending)
     held[name] = next
@@ -151,6 +156,7 @@ BarWidget {
   }
 
   function floorText(mb) {
+    if (mb <= 0) return strings.t("off")
     var parts = Floors.unitOf(mb)
     return strings.t(parts[1]).arg(Commons.I18n.formatNumber(parts[0], Floors.decimals(parts[0])))
   }
@@ -356,7 +362,7 @@ BarWidget {
     property string key: ""
     property int modifiers: 0
     readonly property bool canStep: direction < 0
-      ? (key === "ramMinMb" ? root.ramMinMb : root.vramMinMb) > Floors.MIN_MB
+      ? (key === "ramMinMb" ? root.ramMinMb : root.vramMinMb) > 0
       : (key === "ramMinMb" ? root.ramMinMb : root.vramMinMb) < Floors.ladder(root.maxMb(key)).slice(-1)[0]
     implicitWidth: Style.space(30)
     implicitHeight: Style.space(26)
@@ -382,7 +388,7 @@ BarWidget {
       id: repeat
       repeat: true
       onTriggered: {
-        if (!root.stepFloor(stepButton.key, stepButton.direction, stepButton.modifiers)) { stop(); return }
+        if (!root.stepFloor(stepButton.key, stepButton.direction, stepButton.modifiers, true)) { stop(); return }
         interval = Math.max(45, Math.round(interval * 0.82))
       }
     }
@@ -530,19 +536,21 @@ BarWidget {
           }
 
           Section {
-            visible: root.loaded
+            visible: root.loaded && root.ramMinMb > 0
             title: strings.t("ram")
             field: "ram"
             order: root.ramOrder
             emptyText: strings.t("none").arg(root.amount(root.ramMinMb * 1024 * 1024))
           }
 
+          // No list at all where no GPU reports memory per program (an
+          // integrated GPU, or none): there'd be nothing to show in it.
           Section {
-            visible: root.loaded
+            visible: root.loaded && root.vramMinMb > 0 && root.gpu
             title: strings.t("vram")
             field: "vram"
             order: root.vramOrder
-            emptyText: root.gpu ? strings.t("none").arg(root.amount(root.vramMinMb * 1024 * 1024)) : strings.t("noGpu")
+            emptyText: strings.t("none").arg(root.amount(root.vramMinMb * 1024 * 1024))
           }
 
           Label {
@@ -589,6 +597,7 @@ BarWidget {
           }
 
           FloorRow {
+            visible: root.gpu
             label: strings.t("vram")
             key: "vramMinMb"
             value: root.vramMinMb

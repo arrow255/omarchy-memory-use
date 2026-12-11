@@ -25,8 +25,13 @@ function ladder(maxMb) {
 // The next step from current, `times` the way: 1 for a click, 2 with Shift,
 // 10 with Ctrl, 100 with both. A factor jumps to the step nearest
 // current * factor (or / factor), and always moves at least one step.
-function step(current, direction, factor, maxMb) {
+// Off is 0: a step down from the lowest floor turns the list off, and a step
+// up from off brings it back at the lowest. `repeating` (a held button) stops
+// at the lowest instead of turning the list off on its own.
+function step(current, direction, factor, maxMb, repeating) {
   var steps = ladder(maxMb)
+  if (Number(current) === 0) return direction > 0 ? MIN_MB : 0
+  if (direction < 0 && Number(current) <= MIN_MB) return repeating ? MIN_MB : 0
   var cur = Number(current) || 300
   var i = nearest(steps, cur)
   var target = factor > 1 ? (direction > 0 ? cur * factor : cur / factor) : -1
