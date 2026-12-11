@@ -246,11 +246,11 @@ BarWidget {
     property string emptyText: ""
     property string usage: ""
     width: parent ? parent.width : 0
-    spacing: Style.space(2)
+    spacing: Style.space(5)
 
     Item {
       width: parent.width
-      height: titleLabel.implicitHeight
+      height: titleLabel.implicitHeight + Style.space(3)
 
       Label {
         id: titleLabel
@@ -557,7 +557,7 @@ BarWidget {
         Column {
           id: lists
           width: parent.width
-          spacing: Style.space(12)
+          spacing: Style.space(18)
           visible: !root.showSettings
 
           Label {
